@@ -11,7 +11,6 @@ dependencies = [
     # this CANNOT depend on lamindb
     "uv",
     "nox<2025.5.1",  # seems to require new attrs version: AttributeError: module 'attrs.validators' has no attribute 'or_'
-    "lamin_utils",
     "pyyaml",
     "boto3",
     "tomlkit",
@@ -29,6 +28,9 @@ doc-changes = [
     "httpx>=0.15.5,<0.26.0",
     "email-validator",
     "Jinja2",
+]
+save-docs = [
+    "lamindb-core",
 ]
 run-notebooks = [
     "nbproject_test",

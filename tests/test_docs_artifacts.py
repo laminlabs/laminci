@@ -1,8 +1,15 @@
 import subprocess
+import sys
+import types
 from pathlib import Path
 
 import pytest
-from laminci._docs_artifacts import add_source_badges, process_markdown_file
+from laminci._docs_artifacts import (
+    add_source_badges,
+    process_markdown_file,
+    save_docs_zip,
+    upload_docs_artifact,
+)
 
 BADGE = "https://img.shields.io/badge/source-green"
 
@@ -83,6 +90,66 @@ def test_process_markdown_file_adds_badge_and_hides_output(repo: Path) -> None:
     assert "execute_via" not in content
     assert '```python tags=["hide-output"]\nprint(1)' in content
     assert '```bash tags=["hide-output"]\necho hi' in content
+
+
+def _install_fake_lamindb(monkeypatch: pytest.MonkeyPatch):
+    calls: dict[str, object] = {}
+
+    class Artifact:
+        def __init__(self, path, **kwargs):
+            calls["create"] = {"path": path, **kwargs}
+
+        def save(self):
+            calls["saved"] = True
+            return self
+
+    lamindb = types.SimpleNamespace(
+        Artifact=Artifact,
+        setup=types.SimpleNamespace(login=lambda: calls.__setitem__("login", True)),
+        connect=lambda slug: calls.__setitem__("connect", slug),
+    )
+    monkeypatch.setitem(sys.modules, "lamindb", lamindb)
+    return calls
+
+
+def test_upload_docs_artifact_saves_zip_with_lamindb(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (repo / "README.md").write_text("# sample\n")
+    (repo / "docs" / "page.md").write_text("# Page\n")
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "push")
+    saved: dict[str, str] = {}
+    monkeypatch.setattr(
+        "laminci._docs_artifacts.save_docs_zip",
+        lambda zip_filename: saved.__setitem__("zip", zip_filename),
+    )
+
+    def fail_run(*args, **kwargs):
+        raise AssertionError(args)
+
+    monkeypatch.setattr("laminci._docs_artifacts.run", fail_run)
+
+    upload_docs_artifact()
+
+    assert saved == {"zip": "sampledocs.zip"}
+    assert (repo / "sampledocs.zip").exists()
+
+
+def test_save_docs_zip_creates_real_storage_key(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls = _install_fake_lamindb(monkeypatch)
+
+    save_docs_zip("sampledocs.zip")
+
+    assert calls["login"] is True
+    assert calls["connect"] == "laminlabs/lamin-site-assets"
+    assert calls["create"] == {
+        "path": "sampledocs.zip",
+        "key": "docs/sampledocs.zip",
+        "key_is_virtual": False,
+    }
+    assert calls["saved"] is True
 
 
 def test_process_markdown_file_without_heading_prefixes_badge(repo: Path) -> None:
