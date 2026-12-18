@@ -314,7 +314,6 @@ def run_lamindb_dual_smoke_checks(version: str):
             [
                 pip,
                 "install",
-                "lamin_utils==0.16.4",
                 "lamin_cli==1.14.1",
                 "lamindb_setup[aws]==1.22.0",
                 "pyyaml",
