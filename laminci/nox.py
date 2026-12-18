@@ -2,7 +2,6 @@ import json
 import os
 import shlex
 from collections.abc import Iterable
-from pathlib import Path
 from typing import Literal, Optional, Union
 
 import nox
@@ -79,11 +78,6 @@ def run_pytest(session: Session, coverage: bool = True, env: Optional[dict] = No
 
 
 def build_docs(session: Session, strict: bool = False, strip_prefix: bool = False):
-    prefix = "." if Path("./lndocs").exists() else ".."
-    if nox.options.default_venv_backend == "none":
-        session.run(*f"uv pip install --system {prefix}/lndocs".split())
-    else:
-        session.install(f"{prefix}/lndocs")
     # do not simply add instance creation here
     args = ["lndocs"]
     if strict:
