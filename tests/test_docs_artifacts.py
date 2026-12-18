@@ -7,6 +7,7 @@ import pytest
 from laminci._docs_artifacts import (
     add_source_badges,
     process_markdown_file,
+    pull_docs_zip,
     save_docs_zip,
     upload_docs_artifact,
 )
@@ -92,7 +93,9 @@ def test_process_markdown_file_adds_badge_and_hides_output(repo: Path) -> None:
     assert '```bash tags=["hide-output"]\necho hi' in content
 
 
-def _install_fake_lamindb(monkeypatch: pytest.MonkeyPatch):
+def _install_fake_lamindb(
+    monkeypatch: pytest.MonkeyPatch, cached_path: Path | None = None
+):
     calls: dict[str, object] = {}
 
     class Artifact:
@@ -102,6 +105,21 @@ def _install_fake_lamindb(monkeypatch: pytest.MonkeyPatch):
         def save(self):
             calls["saved"] = True
             return self
+
+        @classmethod
+        def connect(cls, slug):
+            calls["artifact_connect"] = slug
+            return cls
+
+        @classmethod
+        def get(cls, **kwargs):
+            calls["get"] = kwargs
+            return cls("cached")
+
+        def cache(self):
+            calls["cached"] = True
+            assert cached_path is not None
+            return cached_path
 
     lamindb = types.SimpleNamespace(
         Artifact=Artifact,
@@ -150,6 +168,25 @@ def test_save_docs_zip_creates_real_storage_key(
         "key_is_virtual": False,
     }
     assert calls["saved"] is True
+
+
+def test_pull_docs_zip_copies_cached_artifact(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cached = tmp_path / "cache" / "sampledocs.zip"
+    cached.parent.mkdir()
+    cached.write_bytes(b"zip-bytes")
+    dest = tmp_path / "sampledocs.zip"
+    calls = _install_fake_lamindb(monkeypatch, cached_path=cached)
+
+    result = pull_docs_zip("sampledocs.zip", dest=dest)
+
+    assert calls["artifact_connect"] == "laminlabs/lamin-site-assets"
+    assert calls["get"] == {"key": "docs/sampledocs.zip"}
+    assert calls["cached"] is True
+    assert "login" not in calls
+    assert result == dest
+    assert dest.read_bytes() == b"zip-bytes"
 
 
 def test_process_markdown_file_without_heading_prefixes_badge(repo: Path) -> None:

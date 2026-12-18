@@ -1,11 +1,13 @@
 import json
 import os
 import re
+import shutil
 from pathlib import Path
 from subprocess import run
 from zipfile import ZipFile
 
 SOURCE_BADGE_IMG = "https://img.shields.io/badge/source-green"
+DOCS_INSTANCE = "laminlabs/lamin-site-assets"
 
 
 def get_repo_name() -> str:
@@ -153,8 +155,24 @@ def save_docs_zip(zip_filename: str) -> None:
     import lamindb as ln
 
     ln.setup.login()
-    ln.connect("laminlabs/lamin-site-assets")
+    ln.connect(DOCS_INSTANCE)
     ln.Artifact(zip_filename, key=f"docs/{zip_filename}", key_is_virtual=False).save()
+
+
+def pull_docs_zip(zip_filename: str, dest: str | Path | None = None) -> Path:
+    """Download `docs/<zip_filename>` from the public docs instance.
+
+    The public instance is readable anonymously.
+    """
+    import lamindb as ln
+
+    dest_path = Path(zip_filename if dest is None else dest)
+    artifact = ln.Artifact.connect(DOCS_INSTANCE).get(key=f"docs/{zip_filename}")
+    cached = Path(artifact.cache())
+    if cached.resolve() != dest_path.resolve():
+        dest_path.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(cached, dest_path)
+    return dest_path
 
 
 def upload_docs_artifact(docs_dir: str = "./docs", in_pr: bool = False) -> None:
