@@ -148,20 +148,22 @@ def convert_executable_md_files(docs_dir: str = "./docs") -> None:
         os.system(f"rm {md_path} {processed}")
 
 
-def upload_docs_artifact(
-    aws: bool = False, docs_dir: str = "./docs", in_pr: bool = False
-) -> None:
+def save_docs_zip(zip_filename: str) -> None:
+    """Save the docs zip at `docs/<repo>.zip`, overwriting the previous file."""
+    import lamindb as ln
+
+    ln.setup.login()
+    ln.connect("laminlabs/lamin-site-assets")
+    ln.Artifact(zip_filename, key=f"docs/{zip_filename}", key_is_virtual=False).save()
+
+
+def upload_docs_artifact(docs_dir: str = "./docs", in_pr: bool = False) -> None:
     if not in_pr:
         if os.getenv("GITHUB_EVENT_NAME") not in {"push", "repository_dispatch"}:
             print("Only upload docs artifact for push event.")
             return None
-    if aws:
-        print("aws arg no longer needed")
     # Include generated pages that are not committed yet. This runs in the
     # source repository, after aggregate checkouts have already pulled artifacts.
     add_source_badges(docs_dir, tracked_only=False)
     _, zip_filename = zip_docs(docs_dir)
-    run(  # noqa: S602
-        f"aws s3 cp {zip_filename} s3://lamin-site-assets/docs/{zip_filename}",
-        shell=True,
-    )
+    save_docs_zip(zip_filename)
